@@ -3,9 +3,9 @@
 (() => {
   "use strict";
   const $ = (id) => document.getElementById(id);
-  const oturum = crypto.randomUUID();
-  let bilgi, kanal, akis, pc = null, karsi = null, bekleyenAdaylar = [], yon = "environment";
-  let bitti = false, selamZamani, kopmaZamani, uyariZamani, yenidenDeneme = 0;
+  const oturum = crypto.randomUUID(), acilis = Date.now();
+  let bilgi, kanal, akis, pc = null, karsi = null, karsiAcilis = 0, bekleyenAdaylar = [], yon = "environment";
+  let bitti = false, sonTeklif = 0, selamZamani, kopmaZamani, uyariZamani, yenidenDeneme = 0;
 
   const ekran = (baslik, aciklama = "") => {
     $("gorusme").hidden = true; $("giris").hidden = false; $("katil").hidden = true;
@@ -49,7 +49,7 @@
     try { return await md.getUserMedia({ audio: true }); } catch { throw new Error("Mikrofona ulaşılamadı. Başka bir uygulama kullanıyor olabilir."); }
   }
 
-  const yolla = (tur, veri = {}) => kanal?.send({ type: "broadcast", event: "ileti", payload: { tur, rol: bilgi.rol, ad: bilgi.ad, oturum, ...veri } });
+  const yolla = (tur, veri = {}) => kanal?.send({ type: "broadcast", event: "ileti", payload: { tur, rol: bilgi.rol, ad: bilgi.ad, oturum, acilis, ...veri } });
 
   function baglantiKur() {
     pc?.close();
@@ -76,8 +76,24 @@
     uyariZamani = setTimeout(baglanamadi, 25000);
   }
 
-  function baglanamadi() {
-    if (!bitti && pc?.connectionState !== "connected") durum("Bağlanamadı. İki taraf da Wi-Fi'ye geçip sayfayı yenilesin.");
+  // Hangi yolların denendiğini kısaca özetler (IP adresi içermez): yerel = aynı ağ, stun = internet, turn = aktarma.
+  async function taniAl(p) {
+    const say = { "local-candidate": {}, "remote-candidate": {} }; let cift = 0, giden = 0, gelen = 0;
+    (await p.getStats()).forEach((r) => {
+      if (say[r.type]) { const t = `${{ host: "yerel", srflx: "stun", prflx: "stun", relay: "turn" }[r.candidateType]}-${r.protocol}`; say[r.type][t] = (say[r.type][t] || 0) + 1; }
+      if (r.type === "candidate-pair") { cift++; giden += r.requestsSent || 0; gelen += (r.responsesReceived || 0) + (r.requestsReceived || 0); }
+    });
+    const yaz = (o) => Object.entries(o).map(([k, n]) => `${k}:${n}`).join(" ") || "yok";
+    return `ben ${yaz(say["local-candidate"])} | karşı ${yaz(say["remote-candidate"])} | deneme ${cift}, giden ${giden}, gelen ${gelen} | ${p.iceConnectionState}/${p.signalingState}`;
+  }
+
+  async function baglanamadi() {
+    const p = pc;
+    if (bitti || !p || p.connectionState === "connected") return;
+    const tani = await taniAl(p).catch(() => "alınamadı");
+    if (bitti || p !== pc || p.connectionState === "connected") return;
+    durum(`İki cihaz arasında bağlantı kurulamadı. İkinizde de VPN'i kapatıp sayfayı yenileyin. Tanı: ${tani}`);
+    yolla("tani", { tani });
   }
 
   function yenidenBaglan() {
@@ -92,36 +108,71 @@
     if (!p || (p.signalingState !== "stable" && !buzYenile)) return;
     if (p.signalingState === "have-local-offer") await p.setLocalDescription({ type: "rollback" });
     await p.setLocalDescription(await p.createOffer({ iceRestart: buzYenile }));
+    await sdpYolla(p);
+  }
+
+  // Adaylar tek tek de gider; ama o iletiler kaybolursa diye kısa süre toplanmaları beklenip teklifin/yanıtın içine de konur.
+  const adaylariBekle = (p) => p.iceGatheringState === "complete" ? null : new Promise((tamam) => {
+    const bak = () => { if (p.iceGatheringState === "complete") son(); };
+    const son = () => { clearTimeout(z); p.removeEventListener("icegatheringstatechange", bak); tamam(); };
+    const z = setTimeout(son, 1000);
+    p.addEventListener("icegatheringstatechange", bak);
+  });
+
+  async function sdpYolla(p) {
+    const kime = karsi;
+    await adaylariBekle(p);
+    if (bitti || p !== pc || kime !== karsi || !p.localDescription) return;
+    if (p.localDescription.type === "offer") sonTeklif = Date.now();
     yolla("sdp", { icin: karsi, sdp: { type: p.localDescription.type, sdp: p.localDescription.sdp } });
+  }
+
+  // İletiler kaybolabilir. Bağlanana kadar iki taraf da 3 sn'de bir "selam" yollar; usta, karşılık gelmediyse aynı teklifi
+  // (o ana dek bulunan adaylarla) yineler, yanıt gelip de bağlantı kurulmadıysa yolu baştan aratır.
+  async function gerekirseYinele() {
+    const p = pc;
+    if (bilgi.rol !== "usta" || !p || p.connectionState === "connected") return;
+    const gecen = Date.now() - sonTeklif;
+    if (p.signalingState === "have-local-offer" && gecen > 2500) await sdpYolla(p);
+    else if (p.signalingState === "stable" && gecen > 10000) await teklifEt(true);
+  }
+
+  function karsiyiAl(m) {
+    if (m.ad) $("karsiAd").textContent = String(m.ad).slice(0, 60);
+    karsi = m.oturum; karsiAcilis = m.acilis || 0; // yeni gelen ya da sayfasını yenileyen karşı taraf
+    durum("Bağlanıyor…");
+    baglantiKur();
   }
 
   async function ileti(m) {
     if (bitti || !m || m.oturum === oturum) return;
     if (m.rol === bilgi.rol) {
-      if (m.tur === "selam" && m.ilk) bitir("Görüşme başka bir sekmede açıldı", "Bu sekmeyi kapatabilirsin.", false);
+      // Aynı kişinin birden çok sekmesi açıksa yalnızca en yenisi kalır (arka planda uyuyan eski sekme dahil).
+      if (m.acilis > acilis) bitir("Görüşme başka bir sekmede açıldı", "Bu sekmeyi kapatabilirsin.", false);
       return;
     }
     if (m.tur === "selam") {
-      if (m.ad) $("karsiAd").textContent = String(m.ad).slice(0, 60);
-      if (m.oturum === karsi) return;
-      karsi = m.oturum; // yeni gelen ya da sayfasını yenileyen karşı taraf
-      durum("Bağlanıyor…");
-      baglantiKur();
+      if (m.oturum === karsi) return gerekirseYinele();
+      if ((m.acilis || 0) < karsiAcilis) return; // karşı tarafın unutulmuş eski sekmesi
+      karsiyiAl(m);
       yolla("selam");
       if (bilgi.rol === "usta") await teklifEt();
       return;
     }
+    // Teklif selamdan önce ulaştıysa onu da selam say.
+    if (m.oturum !== karsi && m.tur === "sdp" && m.sdp?.type === "offer" && m.icin === oturum && (m.acilis || 0) >= karsiAcilis) karsiyiAl(m);
     if (m.oturum !== karsi) return;
     if (m.tur === "bitti") return bitir("Görüşme bitti", "Karşı taraf görüşmeden ayrıldı. USTAM'a dönebilirsin.", false);
     if (m.icin !== oturum || !pc) return;
     if (m.tur === "yenile" && bilgi.rol === "usta") return teklifEt(true);
     const p = pc;
     if (m.tur === "sdp") {
+      if (m.sdp.type === "answer" && p.signalingState !== "have-local-offer") return; // yinelenen yanıt
       await p.setRemoteDescription(m.sdp);
       for (const a of bekleyenAdaylar.splice(0)) await p.addIceCandidate(a).catch(() => {});
       if (m.sdp.type === "offer") {
         await p.setLocalDescription(await p.createAnswer());
-        yolla("sdp", { icin: karsi, sdp: { type: p.localDescription.type, sdp: p.localDescription.sdp } });
+        await sdpYolla(p);
       }
     } else if (m.tur === "aday") {
       if (p.remoteDescription) await p.addIceCandidate(m.aday).catch(() => {}); else bekleyenAdaylar.push(m.aday);
@@ -139,12 +190,11 @@
     let sira = Promise.resolve(); // iletiler geliş sırasıyla işlenir
     kanal = sb.channel(bilgi.oda, { config: { broadcast: { self: false } } })
       .on("broadcast", { event: "ileti" }, ({ payload }) => { sira = sira.then(() => ileti(payload)).catch((e) => console.error("ileti", e)); });
-    let ilk = true;
     kanal.subscribe((s) => {
       if (bitti) return;
       if (s === "SUBSCRIBED") {
         if (!karsi) durum("Karşı taraf bekleniyor…");
-        yolla("selam", { ilk }); ilk = false;
+        yolla("selam");
         clearInterval(selamZamani);
         selamZamani = setInterval(() => { if (pc?.connectionState !== "connected") yolla("selam"); }, 3000);
       } else if (s === "CHANNEL_ERROR" || s === "TIMED_OUT") { if (pc?.connectionState !== "connected") durum("Sunucuya bağlanılamadı, yeniden deneniyor…"); }
