@@ -1,0 +1,23 @@
+:root { color-scheme: dark; --lacivert: #1B2A41; --turuncu: #F26B1D; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; background: var(--lacivert); color: #fff; font: 16px/1.5 system-ui, sans-serif; }
+button { font: inherit; color: #fff; border: 0; cursor: pointer; }
+button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.kutu { min-height: 100%; max-width: 420px; margin: auto; padding: 24px; display: flex; flex-direction: column; justify-content: center; text-align: center; }
+.marka { font-weight: 900; letter-spacing: 2px; color: #FF9A5C; margin: 0; }
+h1 { font-size: 26px; line-height: 1.25; margin: 8px 0; }
+.kutu p { color: #C9D3E2; }
+.ana { background: #C94F0A; font-weight: 700; padding: 16px; border-radius: 14px; margin-top: 12px; }
+#gorusme { position: fixed; inset: 0; background: #0d1522; }
+#karsi { width: 100%; height: 100%; object-fit: contain; background: #0d1522; }
+#ben { position: absolute; right: 12px; top: calc(12px + env(safe-area-inset-top)); width: 28vw; max-width: 180px; border-radius: 12px; background: #000; border: 2px solid rgba(255,255,255,.6); }
+#ben.ayna { transform: scaleX(-1); }
+header { position: absolute; left: 12px; top: calc(12px + env(safe-area-inset-top)); max-width: 60vw; padding: 8px 12px; border-radius: 12px; background: rgba(0,0,0,.6); display: flex; flex-direction: column; }
+header span { font-size: 14px; color: #DCE4F0; }
+nav { position: absolute; left: 0; right: 0; bottom: calc(16px + env(safe-area-inset-bottom)); display: flex; justify-content: center; gap: 10px; padding: 0 10px; }
+nav button { width: 82px; min-height: 68px; padding: 8px 4px; border-radius: 16px; background: rgba(27,42,65,.92); display: flex; flex-direction: column; align-items: center; justify-content: center; }
+nav span { font-size: 22px; line-height: 1.2; }
+nav small { font-size: 12px; line-height: 1.2; }
+nav button[aria-pressed="false"] { background: #6B7482; }
+nav .kirmizi { background: #C62828; }

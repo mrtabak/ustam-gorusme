@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#1B2A41">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; media-src blob:; connect-src https://*.supabase.co wss://*.supabase.co; base-uri 'none'; form-action 'none'">
+<title>USTAM görüşme</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="gorusme.css">
+</head>
+<body>
+<main id="giris" class="kutu">
+  <p class="marka">USTAM</p>
+  <h1 id="baslik">Görüşme hazırlanıyor…</h1>
+  <p id="aciklama" role="status"></p>
+  <button id="katil" class="ana" hidden>Görüşmeye katıl</button>
+</main>
+<main id="gorusme" hidden>
+  <video id="karsi" autoplay playsinline></video>
+  <video id="ben" autoplay playsinline muted></video>
+  <header><strong id="karsiAd">Karşı taraf</strong><span id="durum" role="status">Bekleniyor…</span></header>
+  <nav aria-label="Görüşme düğmeleri">
+    <button id="mikrofon" aria-pressed="true"><span aria-hidden="true">🎤</span><small>Mikrofon açık</small></button>
+    <button id="kamera" aria-pressed="true"><span aria-hidden="true">📷</span><small>Kamera açık</small></button>
+    <button id="cevir"><span aria-hidden="true">🔄</span><small>Kamerayı çevir</small></button>
+    <button id="kapat" class="kirmizi"><span aria-hidden="true">📞</span><small>Kapat</small></button>
+  </nav>
+</main>
+<script src="config.js"></script>
+<script src="supabase.js"></script>
+<script src="gorusme.js"></script>
+</body>
+</html>
