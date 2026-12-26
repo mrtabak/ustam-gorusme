@@ -32,7 +32,7 @@
     bilgi = v;
     $("karsiAd").textContent = bilgi.rol === "usta" ? "Müşteri" : "Usta";
     $("baslik").textContent = bilgi.ad ? `Merhaba ${bilgi.ad}` : "Görüşme hazır";
-    $("aciklama").textContent = "Katılınca tarayıcı kamera ve mikrofon izni isteyecek. Görüşme kaydedilmez.";
+    $("aciklama").textContent = "Katılınca tarayıcı kamera ve mikrofon izni isteyecek.";
     $("katil").hidden = false;
   }
 
@@ -137,6 +137,29 @@
     else if (p.signalingState === "stable" && gecen > 10000) await teklifEt(true);
   }
 
+  // Güvenlik karesi: karşı tarafın görüntüsünden küçük bir JPEG (Kullanım Koşulları'nda anlatılır, kayıtta onaylanır).
+  // Kare yollanamazsa görüşme etkilenmez.
+  const tuval = document.createElement("canvas");
+  let kareZamani, kareSuruyor = false;
+  function kareAl() {
+    const v = $("karsi");
+    if (kareSuruyor || pc?.connectionState !== "connected" || !v.videoWidth || v.readyState < 2) return;
+    const oran = Math.min(1, 640 / Math.max(v.videoWidth, v.videoHeight));
+    tuval.width = Math.round(v.videoWidth * oran); tuval.height = Math.round(v.videoHeight * oran);
+    const c = tuval.getContext("2d", { willReadFrequently: true });
+    c.drawImage(v, 0, 0, tuval.width, tuval.height);
+    // Kamerası kapalıysa kare simsiyahtır; yollama.
+    const p = c.getImageData(0, 0, tuval.width, tuval.height).data;
+    let parlak = false;
+    for (let i = 0; i < p.length && !parlak; i += 404) parlak = p[i] + p[i + 1] + p[i + 2] > 60;
+    if (!parlak) return;
+    const kare = tuval.toDataURL("image/jpeg", 0.6).split(",")[1];
+    kareSuruyor = true;
+    fetch(window.GORUSME.FONKSIYON, { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ giris: sessionStorage.getItem("giris"), gorusme: bilgi.gorusme, kare }), signal: AbortSignal.timeout?.(15000) })
+      .catch(() => {}).finally(() => { kareSuruyor = false; });
+  }
+
   function karsiyiAl(m) {
     if (m.ad) $("karsiAd").textContent = String(m.ad).slice(0, 60);
     karsi = m.oturum; karsiAcilis = m.acilis || 0; // yeni gelen ya da sayfasını yenileyen karşı taraf
@@ -185,6 +208,7 @@
     $("ben").srcObject = akis; aynaAyarla();
     $("kamera").hidden = $("cevir").hidden = $("ben").hidden = !akis.getVideoTracks().length;
     $("giris").hidden = true; $("gorusme").hidden = false;
+    if (bilgi.gorusme) kareZamani = setInterval(() => { try { kareAl(); } catch (e) { console.error("kare", e); } }, Math.max(4, bilgi.kareSn || 5) * 1000);
     navigator.wakeLock?.request("screen").catch(() => {});
     const sb = window.supabase.createClient(bilgi.supabaseUrl, bilgi.anahtar, { auth: { persistSession: false, autoRefreshToken: false } });
     let sira = Promise.resolve(); // iletiler geliş sırasıyla işlenir
@@ -229,7 +253,7 @@
   function bitir(baslik, aciklama, haberVer = true) {
     if (bitti) return;
     bitti = true;
-    clearInterval(selamZamani); clearTimeout(kopmaZamani); clearTimeout(uyariZamani);
+    clearInterval(selamZamani); clearInterval(kareZamani); clearTimeout(kopmaZamani); clearTimeout(uyariZamani);
     const k = kanal;
     if (haberVer) Promise.resolve(yolla("bitti")).finally(() => k?.unsubscribe()); else k?.unsubscribe();
     pc?.close(); akis?.getTracks().forEach((t) => t.stop());
